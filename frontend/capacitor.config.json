@@ -1,0 +1,21 @@
+{
+  "appId": "com.ilhamsptr1.ainewsanalyzer",
+  "appName": "Analisis Berita",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#F4F3ED"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#F4F3ED",
+      "androidSplashResourceName": "splash",
+      "showSpinner": false
+    }
+  }
+}

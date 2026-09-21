@@ -8,4 +8,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  // Required for Capacitor: use relative paths inside Android WebView
+  base: './',
 })
+

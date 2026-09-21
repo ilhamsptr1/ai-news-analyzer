@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Editorial Newspaper palette: ink black on parchment white -->
+    <color name="colorPrimary">#111111</color>
+    <color name="colorPrimaryDark">#000000</color>
+    <color name="colorAccent">#B91C1C</color>
+    <color name="ic_launcher_background">#F4F3ED</color>
+</resources>
