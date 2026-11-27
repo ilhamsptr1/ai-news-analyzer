@@ -17,7 +17,7 @@ function resolveApiBaseUrl() {
 
     if (isCapacitor) {
       if (rawEnv && !isStaleTunnel) return rawEnv;
-      return 'http://127.0.0.1:8000';
+      return 'https://ilham-ainewsanalyzer.netlify.app';
     }
 
     // Any HTTPS deployment (Netlify, custom domain, etc.): always prefer same-origin /api
