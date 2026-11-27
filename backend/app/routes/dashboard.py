@@ -181,9 +181,15 @@ def get_dashboard_stats(db: Session = Depends(get_db)) -> DashboardStats:
 
     # ── 7. Trend — analyses per day, last 30 days ───────────────────────────
     thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+    dialect_name = db.bind.dialect.name if db.bind is not None else "postgresql"
+    if dialect_name == "sqlite":
+        day_expr = func.strftime("%Y-%m-%d", Analysis.created_at).label("day")
+    else:
+        day_expr = func.date_trunc("day", Analysis.created_at).label("day")
+
     trend_rows = (
         db.query(
-            func.date_trunc("day", Analysis.created_at).label("day"),
+            day_expr,
             func.count(Analysis.id).label("cnt"),
         )
         .filter(Analysis.created_at >= thirty_days_ago)
@@ -193,7 +199,11 @@ def get_dashboard_stats(db: Session = Depends(get_db)) -> DashboardStats:
     )
     trend = [
         TrendPoint(
-            date=r.day.strftime("%Y-%m-%d") if r.day else "",
+            date=(
+                r.day.strftime("%Y-%m-%d")
+                if hasattr(r.day, "strftime")
+                else str(r.day or "")[:10]
+            ),
             count=r.cnt,
         )
         for r in trend_rows

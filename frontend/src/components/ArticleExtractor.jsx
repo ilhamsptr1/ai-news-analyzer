@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { extractArticle } from '../services/api';
+import { extractArticleWithStatus } from '../services/api';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -23,15 +23,8 @@ function formatDate(dateStr) {
 }
 
 function getErrorMessage(err) {
-  if (!err) return 'An unexpected error occurred.';
-  const status = err.status;
-  const detail = err.detail;
-
-  if (status === 400) return `Invalid URL: ${detail}`;
-  if (status === 422) return 'Article content could not be extracted. The page may require JavaScript or be behind a paywall.';
-  if (status === 502) return 'Could not reach the article website. Please check the URL and try again.';
-  if (status === 504) return 'Request timed out. The website took too long to respond.';
-  return detail || 'Failed to extract article. Please try again.';
+  if (!err) return 'Terjadi kesalahan tidak terduga.';
+  return err.detail || err.message || 'Gagal mengekstrak artikel. Silakan coba lagi.';
 }
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -140,9 +133,9 @@ export default function ArticleExtractor() {
   const [error, setError] = useState(null);
   const [isDuplicate, setIsDuplicate] = useState(false);
 
-  async function handleExtract(e) {
-    e.preventDefault();
-    if (!url.trim()) return;
+  async function runExtract(rawUrl) {
+    const trimmed = (rawUrl || '').trim();
+    if (!trimmed) return;
 
     setStatus('loading');
     setArticle(null);
@@ -150,29 +143,23 @@ export default function ArticleExtractor() {
     setIsDuplicate(false);
 
     try {
-      // We need to detect the 200 (duplicate) vs 201 (new) case
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/articles/extract`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: url.trim() }),
-        }
-      );
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw { status: response.status, detail: data.detail };
-      }
-
+      const { article: data, isDuplicate: dup } = await extractArticleWithStatus(trimmed);
       setArticle(data);
-      setIsDuplicate(response.status === 200);
+      setIsDuplicate(dup);
       setStatus('success');
     } catch (err) {
       setError(err);
       setStatus('error');
     }
+  }
+
+  async function handleExtract(e) {
+    e.preventDefault();
+    await runExtract(url);
+  }
+
+  function handleRetry() {
+    runExtract(url);
   }
 
   function handleReset() {
@@ -271,10 +258,10 @@ export default function ArticleExtractor() {
           </div>
           <button
             className="extractor-retry-btn"
-            onClick={handleReset}
-            aria-label="Try again with a different URL"
+            onClick={handleRetry}
+            aria-label="Coba ekstrak ulang URL ini"
           >
-            Try Again
+            Coba Lagi
           </button>
         </div>
       )}

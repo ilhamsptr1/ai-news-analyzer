@@ -24,16 +24,21 @@ logger = logging.getLogger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 
-HTTP_TIMEOUT_SECONDS = 15
-HTTP_MAX_REDIRECTS = 5
+HTTP_TIMEOUT_SECONDS = 25
+HTTP_MAX_REDIRECTS = 8
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/120.0.0.0 Safari/537.36"
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+MOBILE_USER_AGENT = (
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Mobile Safari/537.36"
 )
 
 # Minimum content length — articles shorter than this are likely extraction failures
-MIN_CONTENT_LENGTH = 200
+MIN_CONTENT_LENGTH = 100
 
 # Noise phrases indicating extraction failure (navigation menus, cookie walls, etc.)
 _NOISE_PHRASES = [
@@ -94,58 +99,72 @@ class ExtractionError(RuntimeError):
 # ---------------------------------------------------------------------------
 
 
-def _make_http_client() -> httpx.Client:
+def _make_http_client(user_agent: str = USER_AGENT) -> httpx.Client:
     """Build a configured httpx sync client."""
     return httpx.Client(
         timeout=httpx.Timeout(HTTP_TIMEOUT_SECONDS),
         follow_redirects=True,
         max_redirects=HTTP_MAX_REDIRECTS,
         headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "User-Agent": user_agent,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
-            "Accept-Encoding": "gzip, deflate, br",
+            "Accept-Encoding": "gzip, deflate",
+            "Cache-Control": "no-cache",
+            "Upgrade-Insecure-Requests": "1",
         },
     )
 
 
 def _fetch_html(url: str) -> str:
     """
-    Fetch HTML content from a URL.
-
-    Returns:
-        Raw HTML string.
-
-    Raises:
-        TimeoutError: If the request times out.
-        FetchError: For any other HTTP or network error.
+    Fetch HTML content from a URL with automatic fallback retry using a mobile
+    User-Agent if the source blocks the desktop request or encounters a transient error.
     """
-    try:
-        with _make_http_client() as client:
-            response = client.get(url)
-            response.raise_for_status()
-            return response.text
-    except httpx.TimeoutException as exc:
-        raise TimeoutError(f"Request timed out after {HTTP_TIMEOUT_SECONDS}s: {url}") from exc
-    except httpx.HTTPStatusError as exc:
-        status = exc.response.status_code
-        if status == 403:
-            raise FetchError(
-                f"Access denied (403): The source website blocked the request for {url}"
-            ) from exc
-        elif status == 429:
-            raise FetchError(
-                f"Rate limited (429): Too many requests to {url}"
-            ) from exc
-        elif status in (502, 503):
-            raise FetchError(
-                f"Source unreachable ({status}): The news server is unavailable for {url}"
-            ) from exc
-        raise FetchError(
-            f"HTTP {status} error fetching {url}"
-        ) from exc
-    except httpx.RequestError as exc:
-        raise FetchError(f"Network error fetching {url}: {exc}") from exc
+    last_exc: Exception | None = None
+    attempts = [USER_AGENT, MOBILE_USER_AGENT]
+
+    for idx, ua in enumerate(attempts):
+        try:
+            with _make_http_client(user_agent=ua) as client:
+                response = client.get(url)
+                response.raise_for_status()
+                if response.text and len(response.text.strip()) > 100:
+                    return response.text
+                last_exc = FetchError(f"Empty HTML response from {url}")
+        except httpx.TimeoutException as exc:
+            last_exc = TimeoutError(f"Request timed out after {HTTP_TIMEOUT_SECONDS}s: {url}")
+            if idx == 0:
+                logger.warning("Timeout fetching %s, retrying with mobile UA...", url)
+                continue
+            raise last_exc from exc
+        except httpx.HTTPStatusError as exc:
+            status_code = exc.response.status_code
+            if status_code in (403, 429, 502, 503) and idx == 0:
+                logger.warning("HTTP %s fetching %s, retrying with mobile UA...", status_code, url)
+                last_exc = exc
+                continue
+            if status_code == 403:
+                raise FetchError(
+                    f"Akses ditolak (403): Situs sumber memblokir pengambilan otomatis untuk {url}"
+                ) from exc
+            elif status_code == 429:
+                raise FetchError(
+                    f"Batas permintaan tercapai (429): Terlalu banyak permintaan ke {url}"
+                ) from exc
+            elif status_code in (502, 503):
+                raise FetchError(
+                    f"Situs sumber tidak dapat dijangkau ({status_code}) untuk {url}"
+                ) from exc
+            raise FetchError(f"HTTP {status_code} saat mengambil {url}") from exc
+        except httpx.RequestError as exc:
+            last_exc = exc
+            if idx == 0:
+                logger.warning("Network error fetching %s (%s), retrying...", url, exc)
+                continue
+            raise FetchError(f"Gagal terhubung ke situs sumber ({url}): {exc}") from exc
+
+    raise FetchError(f"Tidak dapat mengambil konten dari {url}: {last_exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -244,11 +263,11 @@ def _extract_with_trafilatura(html: str, url: str) -> ExtractionResult | None:
         reading_time = estimate_reading_time(word_count)
 
         return ExtractionResult(
-            title=title,
+            title=title[:500],
             content=content,
-            url=url,
-            source=_extract_source(url),
-            author=author,
+            url=url[:2048],
+            source=_extract_source(url)[:255],
+            author=author[:500] if author else None,
             published_at=published_at,
             word_count=word_count,
             reading_time=reading_time,
@@ -363,15 +382,22 @@ def _extract_with_beautifulsoup(html: str, url: str) -> ExtractionResult | None:
 
             # Attempt various known content containers (including Indonesian news site patterns)
             content_el = (
-                soup.find("article")
+                soup.find(attrs={"class": lambda c: _has_class(c, "detail__body-text")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "read__content")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "itp_bodycontent")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "detail-text")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "content_detail")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "article-content")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "article-body")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "post-content")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "entry-content")})
+                or soup.find(attrs={"class": lambda c: _has_class(c, "body-text")})
+                or soup.find("article")
                 or soup.find("main")
                 or soup.find(id="content")
                 or soup.find(id="main-content")
                 or soup.find(id="article-body")
                 or soup.find(id="detikdetail")
-                or soup.find(attrs={"class": lambda c: _has_class(c, "article-content")})
-                or soup.find(attrs={"class": lambda c: _has_class(c, "article-body")})
-                or soup.find(attrs={"class": lambda c: _has_class(c, "detail-text")})
                 or soup.find(class_="content")
                 or soup.find("body")
             )
@@ -387,7 +413,17 @@ def _extract_with_beautifulsoup(html: str, url: str) -> ExtractionResult | None:
                 content_raw = content_el.get_text(separator="\n")
 
         if not content_raw or len(content_raw.strip()) < MIN_CONTENT_LENGTH:
-            return None
+            # Final fallback: combine og:description / meta description if available
+            meta_desc = (
+                soup.find("meta", property="og:description")
+                or soup.find("meta", attrs={"name": "description"})
+            )
+            desc_text = (meta_desc.get("content") or "").strip() if meta_desc else ""
+            combined = f"{title}. {desc_text} {content_raw or ''}".strip()
+            if len(combined) >= MIN_CONTENT_LENGTH:
+                content_raw = combined
+            else:
+                return None
 
         content = clean_text(content_raw)
 
@@ -440,11 +476,11 @@ def _extract_with_beautifulsoup(html: str, url: str) -> ExtractionResult | None:
         reading_time = estimate_reading_time(word_count)
 
         return ExtractionResult(
-            title=title,
+            title=title[:500],
             content=content,
-            url=url,
-            source=_extract_source(url),
-            author=author,
+            url=url[:2048],
+            source=_extract_source(url)[:255],
+            author=author[:500] if author else None,
             published_at=published_at,
             word_count=word_count,
             reading_time=reading_time,

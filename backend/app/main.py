@@ -4,7 +4,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.database import ensure_tables_initialized
 from app.routes import articles, health, keywords, entities, language, analyze, analyses, dashboard
+
+ensure_tables_initialized()
 
 # ---------------------------------------------------------------------------
 # Application instance

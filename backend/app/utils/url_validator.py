@@ -4,6 +4,7 @@ Includes SSRF protection to block internal/private network access.
 """
 
 import ipaddress
+import re
 import socket
 from urllib.parse import urlparse
 
@@ -112,20 +113,26 @@ def validate_url(url: str) -> str:
         SSRFBlockedError: If the URL targets an internal resource.
     """
     if not url or not isinstance(url, str):
-        raise URLValidationError("URL must be a non-empty string.")
+        raise URLValidationError("URL tidak boleh kosong.")
 
     url = url.strip()
+
+    # If user pasted shared text containing a title + URL, extract the URL automatically
+    embedded = re.search(r"https?://[^\s<>'\"`]+", url, flags=re.IGNORECASE)
+    if embedded:
+        url = embedded.group(0).rstrip(".,);]")
+    elif "://" not in url and "." in url.split("/")[0]:
+        url = f"https://{url}"
 
     try:
         parsed = urlparse(url)
     except Exception as exc:
-        raise URLValidationError(f"Malformed URL: {exc}") from exc
+        raise URLValidationError(f"Format URL tidak valid: {exc}") from exc
 
     # Scheme check
     if parsed.scheme not in ALLOWED_SCHEMES:
         raise URLValidationError(
-            f"Unsupported URL scheme '{parsed.scheme}'. "
-            f"Only http and https are allowed."
+            f"Protokol URL '{parsed.scheme}' tidak didukung. Gunakan http atau https."
         )
 
     # Hostname check

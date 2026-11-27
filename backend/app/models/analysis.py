@@ -6,11 +6,13 @@ Phase 5A: Added language, confidence scores, and model_versions.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+_JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Analysis(Base):
@@ -40,7 +42,7 @@ class Analysis(Base):
     
     clickbait_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     objectivity_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    objectivity_details: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    objectivity_details: Mapped[dict[str, Any] | None] = mapped_column(_JSONType, nullable=True)
     
     # Keeping old fields for backwards compatibility
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -53,7 +55,7 @@ class Analysis(Base):
     )
 
     # Model versions tracking
-    model_versions: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    model_versions: Mapped[dict[str, Any] | None] = mapped_column(_JSONType, nullable=True)
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(

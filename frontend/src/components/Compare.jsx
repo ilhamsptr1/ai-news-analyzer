@@ -34,13 +34,13 @@ export default function Compare() {
       if (resA.status === 'fulfilled') {
         setResultA(resA.value);
       } else {
-        throw new Error(`Gagal menganalisis URL A: ${resA.reason.message}`);
+        throw new Error(`Gagal menganalisis URL A: ${resA.reason?.detail || resA.reason?.message || 'Gagal menghubungi server'}`);
       }
 
       if (resB.status === 'fulfilled') {
         setResultB(resB.value);
       } else {
-        throw new Error(`Gagal menganalisis URL B: ${resB.reason.message}`);
+        throw new Error(`Gagal menganalisis URL B: ${resB.reason?.detail || resB.reason?.message || 'Gagal menghubungi server'}`);
       }
       
     } catch (err) {

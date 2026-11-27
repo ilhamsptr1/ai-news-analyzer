@@ -12,7 +12,7 @@ import LanguageCard from './LanguageCard';
 
 function getErrorMessage(err) {
   if (!err) return 'Terjadi kesalahan tidak terduga.';
-  return err.detail || 'Analisis gagal. Silakan coba lagi.';
+  return err.detail || err.message || 'Analisis gagal. Silakan coba lagi.';
 }
 
 // ─── Loading skeleton ─────────────────────────────────────────────────────────
@@ -103,9 +103,8 @@ export default function NewsAnalyzer() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
-  async function handleAnalyze(e) {
-    e.preventDefault();
-    const trimmed = url.trim();
+  async function runAnalyze(rawUrl) {
+    const trimmed = (rawUrl || '').trim();
     if (!trimmed) return;
 
     setStatus('loading');
@@ -126,6 +125,15 @@ export default function NewsAnalyzer() {
       setError(err);
       setStatus('error');
     }
+  }
+
+  async function handleAnalyze(e) {
+    e.preventDefault();
+    await runAnalyze(url);
+  }
+
+  function handleRetry() {
+    runAnalyze(url);
   }
 
   function handleReset() {
@@ -202,7 +210,7 @@ export default function NewsAnalyzer() {
       {status === 'loading' && <LoadingState />}
 
       {status === 'error' && (
-        <ErrorState error={error} onReset={handleReset} />
+        <ErrorState error={error} onReset={handleRetry} />
       )}
 
       {status === 'unsupported' && result && (

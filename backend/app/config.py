@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     backend_port: int = 8000
 
     # CORS — comma-separated allowed origins
-    frontend_url: str = "http://localhost:5173"
+    frontend_url: str = "*"
 
     # Database
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/ai_news_analyzer"
