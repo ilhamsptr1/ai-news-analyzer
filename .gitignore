@@ -24,6 +24,9 @@ node_modules/
 dist/
 .cache/
 .netlify/
+.cloudflare/
+.wrangler/
+.dev.vars*
 
 # ─── IDE / OS ───────────────────────────────────────────────
 .vscode/

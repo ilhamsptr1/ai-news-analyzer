@@ -17,7 +17,7 @@ function resolveApiBaseUrl() {
 
     if (isCapacitor) {
       if (rawEnv && !isStaleTunnel) return rawEnv;
-      return 'https://ilham-ainewsanalyzer.netlify.app';
+      return 'https://ilham-ainewsanalyzer.ilhamsptr.workers.dev';
     }
 
     // Any HTTPS deployment (Netlify, custom domain, etc.): always prefer same-origin /api

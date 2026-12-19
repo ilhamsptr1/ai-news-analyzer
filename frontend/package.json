@@ -4,12 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "types": "cf workers types",
     "preview": "vite preview",
-    "build:android": "vite build && npx cap copy android",
+    "build:android": "vite build --base=./ && npx cap copy android",
     "open:android": "npx cap open android",
-    "sync:android": "vite build && npx cap copy android && npx cap update android"
+    "sync:android": "vite build --base=./ && npx cap copy android && npx cap update android"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
@@ -24,8 +26,11 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-react": "^6.0.5",
+    "cf": "^1.2.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.2.0"
